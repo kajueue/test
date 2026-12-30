@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>語詞選擇測驗</title>
+    <meta name="claude:search" content="第一課至第六課的中文語詞選擇測驗，以及隨機出題的量詞測驗。先選課別再作答，每題有提示與解析，最後顯示得分。">
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <style>
+        :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); background: #f1f5f9; }
+        /* 固定特大字體級距（手機端自動微調，避免被切掉） */
+        .q-title { font-size: 1.5rem; line-height: 2.1rem; }
+        .opt-text { font-size: 1.35rem; }
+
+        @media (min-width: 640px) {
+            .q-title { font-size: 2.1rem; line-height: 2.6rem; }
+            .opt-text { font-size: 1.65rem; }
+        }
+        
+        .opt-btn {
+            transition: all 0.15s ease;
+        }
+        .opt-btn:hover {
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body id="app-body" class="min-h-screen w-full flex flex-col justify-between text-gray-900 bg-slate-100 p-2 sm:p-4 overflow-y-auto">
+
+    <!-- 頂部精簡列：標題 + 進度與得分 -->
+    <header class="bg-blue-800 text-white rounded-2xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center space-x-3">
+            <button id="home-btn" onclick="showMenu()" class="hidden bg-white text-blue-800 font-bold px-3 py-1.5 rounded-lg">← 選課</button>
+            <h1 id="page-title" class="text-lg sm:text-2xl font-black tracking-wide">語詞選擇測驗</h1>
+        </div>
+
+        <!-- 進度與分數顯示 -->
+        <div id="status" class="hidden flex items-center space-x-4 sm:space-x-6">
+            <div class="text-yellow-300 font-extrabold text-base sm:text-xl" id="question-count">第 1 / 10 題</div>
+            <div class="text-green-300 font-extrabold text-base sm:text-xl" id="score-display">得分：0 分</div>
+        </div>
+    </header>
+
+    <!-- 進度條 -->
+    <div class="w-full bg-gray-200 rounded-full h-2 my-1.5 shrink-0 overflow-hidden">
+        <div id="progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 10%"></div>
+    </div>
+
+    <!-- 主要測驗卡片區（支援手機滾動、不卡死畫面） -->
+    <main class="flex-1 flex flex-col justify-between my-1 bg-white rounded-2xl shadow-md border border-slate-200 p-3 sm:p-6 overflow-y-auto">
+        
+        <div id="menu-screen" class="p-2">
+            <h2 class="q-title font-extrabold text-blue-950 mb-4">請選擇課別</h2>
+            <div id="lesson-list" class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4"></div>
+        </div>
+
+        <div id="quiz-card" class="hidden flex flex-col justify-between min-h-full">
+            <!-- 題目區 -->
+            <div class="p-3.5 sm:p-5 bg-blue-50/80 rounded-2xl border-l-6 sm:border-l-8 border-blue-600 shrink-0 mb-3">
+                <div id="question-text" class="q-title font-extrabold text-gray-900 tracking-wide">
+                    加載中...
+                </div>
+            </div>
+
+            <!-- 選項區：手機單欄直排，電腦雙欄 -->
+            <div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-4 my-auto">
+                <!-- 選項會動態載入 -->
+            </div>
+
+            <!-- 提示與解析區 -->
+            <div id="feedback-box" class="hidden rounded-xl p-3 sm:p-4 my-2 border-2 text-base sm:text-lg shrink-0">
+                <div id="feedback-title" class="font-bold mb-1"></div>
+                <div id="feedback-text" class="text-gray-800 leading-snug"></div>
+            </div>
+
+            <!-- 提示跳出框 -->
+            <div id="hint-box" class="hidden bg-amber-50 border-2 border-amber-300 rounded-xl p-3 my-2 text-amber-950 text-base sm:text-lg shrink-0">
+                <strong>💡 提示：</strong><span id="hint-text"></span>
+            </div>
+
+            <!-- 底部控制按鈕區 -->
+            <div class="flex justify-between items-center pt-3 border-t border-gray-200 shrink-0 mt-2">
+                <button id="prev-btn" onclick="prevQuestion()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-4 sm:px-6 py-2 sm:py-3 rounded-xl text-sm sm:text-lg disabled:opacity-30 disabled:cursor-not-allowed">
+                    ← 上一題
+                </button>
+                
+                <button id="hint-btn" onclick="toggleHint()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-4 sm:px-5 py-2 sm:py-3 rounded-xl text-sm sm:text-lg border border-amber-300">
+                    💡 提示
+                </button>
+
+                <button id="next-btn" onclick="nextQuestion()" class="bg-blue-700 hover:bg-blue-800 text-white font-extrabold px-6 sm:px-8 py-2 sm:py-3 rounded-xl text-base sm:text-xl shadow-md">
+                    下一題 →
+                </button>
+            </div>
+        </div>
+
+        <!-- 完成測驗結算畫面 (預設隱藏) -->
+        <div id="result-screen" class="hidden h-full flex flex-col items-center justify-center text-center p-6">
+            <div class="text-6xl mb-3">🎉</div>
+            <h2 id="result-title" class="text-2xl sm:text-3xl font-extrabold text-blue-950 mb-3">恭喜您完成測驗！</h2>
+            <div class="bg-blue-50 rounded-2xl p-6 my-4 inline-block max-w-md w-full border border-blue-200 shadow-sm">
+                <p class="text-lg text-gray-700 mb-1">最終成績</p>
+                <p id="final-score" class="text-5xl font-black text-blue-700 my-2">100 分</p>
+                <p id="final-eval" class="text-xl text-green-700 font-bold mt-2">太棒了！全部答對！</p>
+            </div>
+            <div class="flex justify-center gap-4 mt-2">
+                <button onclick="restartQuiz()" class="bg-blue-700 hover:bg-blue-800 text-white font-bold px-8 py-3.5 rounded-2xl text-xl shadow-lg">
+                    🔄 再試一次
+                </button>
+                <button onclick="showMenu()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-6 py-3.5 rounded-2xl text-xl">
+                    選其他課
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // 第五課題庫
+        const lesson5 = [
+            {
+                question: "1. 「今天天氣預報說白天的最高＿＿＿大約是二十五度。」",
+                options: [
+                    { letter: "A", text: "溫度", isCorrect: true, rationale: "二十五度用來衡量天氣的冷熱程度，應填入「溫度」。" },
+                    { letter: "B", text: "涼快", isCorrect: false, rationale: "「涼快」是形容詞，無法搭配「最高」與度數。" },
+                    { letter: "C", text: "體溫", isCorrect: false, rationale: "體溫是指身體的溫度，天氣預報看的是氣溫（溫度）。" },
+                    { letter: "D", text: "溫柔", isCorrect: false, rationale: "溫柔用來形容個性，與天氣度數無關。" }
+                ],
+                hint: "用來表示天氣冷熱程度的名詞。"
+            },
+            {
+                question: "2. 「從這裡走路到火車站，＿＿＿需要十五分鐘的時間。」",
+                options: [
+                    { letter: "A", text: "但是", isCorrect: false, rationale: "「但是」表示語氣轉折，不適合用來估計時間。" },
+                    { letter: "B", text: "大概", isCorrect: true, rationale: "估計時間長短時，可用「大概」表示約略的數字。" },
+                    { letter: "C", text: "快樂", isCorrect: false, rationale: "快樂是心情形容詞，與路程時間無關。" },
+                    { letter: "D", text: "不到", isCorrect: false, rationale: "語意上不如「大概」自然通順。" }
+                ],
+                hint: "表示對時間或數量的約略估計。"
+            },
+            {
+                question: "3. 「秋天的傍晚吹起微風，讓人覺得非常舒服、＿＿＿。」",
+                options: [
+                    { letter: "A", text: "感情", isCorrect: false, rationale: "「感情」是名詞，不適合形容吹微風的體感。" },
+                    { letter: "B", text: "衣服", isCorrect: false, rationale: "衣服是物品名詞，與感覺無關。" },
+                    { letter: "C", text: "涼快", isCorrect: true, rationale: "微風吹拂帶來清涼舒適的感覺，稱為「涼快」。" },
+                    { letter: "D", text: "暖和", isCorrect: false, rationale: "微風吹起通常帶來清涼感，而非溫暖的「暖和」。" }
+                ],
+                hint: "形容微風吹來、清涼舒適的身體感受。"
+            },
+            {
+                question: "4. 「冬天去日本北海道旅遊時，常有機會看到＿＿＿的美景。」",
+                options: [
+                    { letter: "A", text: "下雪", isCorrect: true, rationale: "寒冷的冬天在北海道常能欣賞到天空飄落雪花的「下雪」景色。" },
+                    { letter: "B", text: "暖和", isCorrect: false, rationale: "北海道冬天非常寒冷，不是暖和。" },
+                    { letter: "C", text: "下課", isCorrect: false, rationale: "下課與旅遊風景無關。" },
+                    { letter: "D", text: "溫度", isCorrect: false, rationale: "「溫度」無法用眼睛看到。" }
+                ],
+                hint: "寒冷天氣時，天空中飄落白色雪花的自然現象。"
+            },
+            {
+                question: "5. 「這兩雙鞋子的大小和價錢都＿＿＿，你可以隨便挑一雙。」",
+                options: [
+                    { letter: "A", text: "差不多", isCorrect: true, rationale: "兩者非常接近、沒有太大差異，可以用「差不多」形容。" },
+                    { letter: "B", text: "差別", isCorrect: false, rationale: "差別是名詞，此處需要形容兩者相近的詞語。" },
+                    { letter: "C", text: "出差", isCorrect: false, rationale: "出差是指因公外出工作，與鞋子無關。" },
+                    { letter: "D", text: "但是", isCorrect: false, rationale: "轉折連詞，語意不通。" }
+                ],
+                hint: "形容兩樣東西很相近、幾乎沒有差別。"
+            },
+            {
+                question: "6. 「天氣變冷了，出門的時候要記得多穿一件＿＿＿。」",
+                options: [
+                    { letter: "A", text: "溫度", isCorrect: false, rationale: "溫度無法穿在身上。" },
+                    { letter: "B", text: "衣服", isCorrect: true, rationale: "天冷保暖需要多穿「衣服」。" },
+                    { letter: "C", text: "涼快", isCorrect: false, rationale: "形容詞，無法搭配「一件」。" },
+                    { letter: "D", text: "不服", isCorrect: false, rationale: "語意完全不通。" }
+                ],
+                hint: "穿在身上用來保暖遮體的衣物。"
+            },
+            {
+                question: "7. 「他昨天淋了雨沒有馬上擦乾，結果今天就＿＿＿了。」",
+                options: [
+                    { letter: "A", text: "感動", isCorrect: false, rationale: "淋雨受寒不會令人感動。" },
+                    { letter: "B", text: "涼快", isCorrect: false, rationale: "淋雨後生病不適應為「感冒」。" },
+                    { letter: "C", text: "感冒", isCorrect: true, rationale: "淋雨受涼容易引起打噴嚏、流鼻水等「感冒」症狀。" },
+                    { letter: "D", text: "感情", isCorrect: false, rationale: "與生病症狀無關。" }
+                ],
+                hint: "受涼著涼後常見的一種呼吸道小病。"
+            },
+            {
+                question: "8. 「太陽出來以後，房間裡變得非常＿＿＿，一點也不冷了。」",
+                options: [
+                    { letter: "A", text: "暖和", isCorrect: true, rationale: "陽光照射使室內溫度升高、不再寒冷，感覺十分「暖和」。" },
+                    { letter: "B", text: "下雪", isCorrect: false, rationale: "房間裡不會下雪。" },
+                    { letter: "C", text: "涼快", isCorrect: false, rationale: "太陽出來驅散寒意，應是「暖和」而非涼快。" },
+                    { letter: "D", text: "大概", isCorrect: false, rationale: "副詞，無法形容房間的溫度感受。" }
+                ],
+                hint: "形容氣候或環境溫暖舒適、不寒冷。"
+            },
+            {
+                question: "9. 「這家餐廳的菜色雖然很好吃，＿＿＿價錢稍微貴了一點。」",
+                options: [
+                    { letter: "A", text: "或是", isCorrect: false, rationale: "「雖然……但是……」才是正確的轉折句型。" },
+                    { letter: "B", text: "但是", isCorrect: true, rationale: "前半句稱讚好吃，後半句指出缺點，需用「但是」表示語氣轉折。" },
+                    { letter: "C", text: "差不多", isCorrect: false, rationale: "無法連接轉折語氣。" },
+                    { letter: "D", text: "不能", isCorrect: false, rationale: "語意不順。" }
+                ],
+                hint: "常與「雖然」搭配，用來連接前後相反或轉折的語氣。"
+            },
+            {
+                question: "10. 「夏天的中午太陽太大了，外面熱得＿＿＿，大家都不想出門。」",
+                options: [
+                    { letter: "A", text: "快一點", isCorrect: false, rationale: "與天氣炎熱的程度無關。" },
+                    { letter: "B", text: "差不多", isCorrect: false, rationale: "程度不足，無法表達酷熱難耐的感覺。" },
+                    { letter: "C", text: "不得了", isCorrect: true, rationale: "「熱得不得了」用來形容天氣炎熱到了極點、非常厲害。" },
+                    { letter: "D", text: "暖和", isCorrect: false, rationale: "「暖和」是舒適的溫暖，夏天酷熱應為「熱得不得了」。" }
+                ],
+                hint: "放在「得」字後面，形容程度非常嚴重、極高。"
+            }
+        ];
+
+        // 第六課題庫
+        const lesson6 = [
+            {
+                question: "1. 「阿姨＿＿＿六點就起床去公園運動，只有放假才會晚一點起來。」",
+                options: [
+                    { letter: "A", text: "平常", isCorrect: true, rationale: "與後面的「只有放假」對比，這裡指一般的日子，應填入「平常」。" },
+                    { letter: "B", text: "假日", isCorrect: false, rationale: "後半句已經提到「只有放假才會晚一點起來」，故前半句不填假日。" },
+                    { letter: "C", text: "剛才", isCorrect: false, rationale: "「剛才」指剛剛發生的時間，不符合習慣性的描述。" },
+                    { letter: "D", text: "下班", isCorrect: false, rationale: "「下班」是結束工作的時間，與早上六點起床運動不符。" }
+                ],
+                hint: "指平時、非假日的日子。"
+            },
+            {
+                question: "2. 「＿＿＿快到了，街道兩旁掛滿閃亮的燈飾，充滿節慶的氣氛。」",
+                options: [
+                    { letter: "A", text: "星期天", isCorrect: false, rationale: "星期天是一般的週末，不會特別掛滿燈飾營造節慶氣氛。" },
+                    { letter: "B", text: "聖誕節", isCorrect: true, rationale: "「聖誕節」前夕街道常會掛滿閃亮的燈飾與裝飾，充滿節慶氣息。" },
+                    { letter: "C", text: "假日", isCorrect: false, rationale: "假日較為籠統，不如「聖誕節」符合閃亮燈飾的節慶情境。" },
+                    { letter: "D", text: "寒假", isCorrect: false, rationale: "寒假是學校放假期間，不是特定掛燈飾的節慶。" }
+                ],
+                hint: "每年十二月二十五日，街道上會佈置聖誕樹與燈飾的節日。"
+            },
+            {
+                question: "3. 「我等一下要去郵局＿＿＿給住在台中的奶奶。」",
+                options: [
+                    { letter: "A", text: "掛號", isCorrect: false, rationale: "掛號通常是形容寄信的方式，單純說去郵局傳達消息給奶奶以「寄信」最自然。" },
+                    { letter: "B", text: "打電話", isCorrect: false, rationale: "打電話不需要特別去郵局。" },
+                    { letter: "C", text: "寄信", isCorrect: true, rationale: "去郵局把寫好的信件傳遞給遠方的奶奶稱為「寄信」。" },
+                    { letter: "D", text: "窗戶", isCorrect: false, rationale: "「窗戶」是名詞物品，不是動作。" }
+                ],
+                hint: "去郵局把信件投遞或交寄給遠方親友的動作。"
+            },
+            {
+                question: "4. 「這本故事書有很多可愛的＿＿＿插畫，深受許多小朋友的喜愛。」",
+                options: [
+                    { letter: "A", text: "燈光", isCorrect: false, rationale: "燈光是用來照明的，無法用來形容書裡的插畫。" },
+                    { letter: "B", text: "色彩", isCorrect: false, rationale: "「色彩」是名詞，通常說「色彩豐富」，搭配插畫應填「彩色」。" },
+                    { letter: "C", text: "就是", isCorrect: false, rationale: "語意完全不通。" },
+                    { letter: "D", text: "彩色", isCorrect: true, rationale: "擁有各種顏色的圖片稱為「彩色」插畫，最吸引小朋友。" }
+                ],
+                hint: "形容包含紅、黃、藍、綠等多種顏色的畫面。"
+            },
+            {
+                question: "5. 「閱讀時應該要有明暗適度的＿＿＿，才能保護眼睛。」",
+                options: [
+                    { letter: "A", text: "燈光", isCorrect: true, rationale: "看書時需要亮度足夠、明暗適度的「燈光」來保護視力。" },
+                    { letter: "B", text: "窗戶", isCorrect: false, rationale: "窗戶本身無法形容「明暗適度」。" },
+                    { letter: "C", text: "襪子", isCorrect: false, rationale: "襪子是穿在腳上的衣物，與閱讀護眼無關。" },
+                    { letter: "D", text: "色彩", isCorrect: false, rationale: "保護眼睛看書重點在光線「燈光」，而非色彩。" }
+                ],
+                hint: "電燈所發出的照明光線。"
+            },
+            {
+                question: "6. 「這份文件非常重要，為了避免寄丟，請記得用＿＿＿寄出。」",
+                options: [
+                    { letter: "A", text: "聽話", isCorrect: false, rationale: "「聽話」是形容個性乖巧，與寄信方式無關。" },
+                    { letter: "B", text: "掛號", isCorrect: true, rationale: "重要信件或文件使用「掛號」寄出，郵局會登記追蹤，較不容易遺失。" },
+                    { letter: "C", text: "寄信", isCorrect: false, rationale: "句尾已有「寄出」，此處需填入寄送方式「掛號」。" },
+                    { letter: "D", text: "卦號", isCorrect: false, rationale: "注意字形喔！正確寫法是提手旁的「掛號」。" }
+                ],
+                hint: "郵局提供的一種需要簽收、較為安全的寄信方式。"
+            },
+            {
+                question: "7. 「風吹得很大，大家趕快把教室的＿＿＿關起來。」",
+                options: [
+                    { letter: "A", text: "黑板", isCorrect: false, rationale: "黑板無法關起來。" },
+                    { letter: "B", text: "燈光", isCorrect: false, rationale: "風吹得很大與關燈無關，且燈光通常說「關掉」。" },
+                    { letter: "C", text: "窗戶", isCorrect: true, rationale: "外頭風大時，需要把「窗戶」關起來以免風沙吹進教室。" },
+                    { letter: "D", text: "燈火", isCorrect: false, rationale: "與風吹進教室無關。" }
+                ],
+                hint: "建築物牆上用來採光和通風、可以開關的構造。"
+            },
+            {
+                question: "8. 「小明是個非常＿＿＿的好孩子，在家都會主動幫忙做家事。」",
+                options: [
+                    { letter: "A", text: "聽說", isCorrect: false, rationale: "「聽說」是動詞，表示間接得知消息。" },
+                    { letter: "B", text: "聽話", isCorrect: true, rationale: "乖巧、服從長輩教導並主動幫忙的孩子，可用「聽話」來稱讚。" },
+                    { letter: "C", text: "喜歡", isCorrect: false, rationale: "「非常喜歡的好孩子」語意不完整。" },
+                    { letter: "D", text: "安靜", isCorrect: false, rationale: "主動幫忙做家事重點在於乖巧「聽話」，而非安靜。" }
+                ],
+                hint: "形容小孩乖巧懂事、順從父母師長的教導。"
+            },
+            {
+                question: "9. 「老師生日的時候，全班同學一起寫了一張＿＿＿送給他。」",
+                options: [
+                    { letter: "A", text: "卞片", isCorrect: false, rationale: "注意字形喔！正確的寫法是「卡片」。" },
+                    { letter: "B", text: "課本", isCorrect: false, rationale: "課本是用來上課學習的，不會寫祝福語送給老師。" },
+                    { letter: "C", text: "蛋糕", isCorrect: false, rationale: "蛋糕是用吃的，無法用「寫了一張」來搭配。" },
+                    { letter: "D", text: "卡片", isCorrect: true, rationale: "生日或節慶時，大家會寫祝福語在「卡片」上送給老師。" }
+                ],
+                hint: "寫上祝福的話語，在生日或節日時送給對方的紙片。"
+            },
+            {
+                question: "10. 「早上出門太趕，我竟然穿了兩隻顏色不一樣的＿＿＿。」",
+                options: [
+                    { letter: "A", text: "襪子", isCorrect: true, rationale: "出門太趕容易沒看清楚，把不同顏色的「襪子」穿在兩隻腳上。" },
+                    { letter: "B", text: "衣服", isCorrect: false, rationale: "衣服的量詞通常是「件」，而非「隻」。" },
+                    { letter: "C", text: "外套", isCorrect: false, rationale: "外套的量詞是「件」，不會用「兩隻」計算。" },
+                    { letter: "D", text: "幭子", isCorrect: false, rationale: "注意字形喔！正確寫法是衣字旁的「襪子」。" }
+                ],
+                hint: "穿在腳上、套在鞋子裡面的布織品。"
+            }
+        ];
+
+        // 第四課題庫
+        const lesson4 = [
+            {
+                question: "1. 「今天是弟弟的十歲＿＿＿，媽媽特地買了一個大蛋糕幫他慶祝。」",
+                options: [
+                    { letter: "A", text: "生日", isCorrect: true, rationale: "人出生的日子稱為「生日」，通常會買蛋糕慶祝。" },
+                    { letter: "B", text: "假日", isCorrect: false, rationale: "「假日」是放假的日子，非特定歲數慶祝的節日。" },
+                    { letter: "C", text: "準備", isCorrect: false, rationale: "「準備」是動作，非名詞節日。" },
+                    { letter: "D", text: "元旦", isCorrect: false, rationale: "元旦是新年第一天，非個人的十歲慶祝日。" }
+                ],
+                hint: "指人出生的那天，通常會吃蛋糕祝賀。"
+            },
+            {
+                question: "2. 「哥哥平日要上學，所以只能利用這個＿＿＿去木柵動物園玩。」",
+                options: [
+                    { letter: "A", text: "或是", isCorrect: false, rationale: "「或是」是選擇連詞，不符合時間補語。" },
+                    { letter: "B", text: "星期天", isCorrect: true, rationale: "平日要上學，週末假日如「星期天」才有空去玩。" },
+                    { letter: "C", text: "請問", isCorrect: false, rationale: "禮貌用語，與時間無關。" },
+                    { letter: "D", text: "星期三", isCorrect: false, rationale: "星期三也是平日上學日。" }
+                ],
+                hint: "一星期當中的休息放假日。"
+            },
+            {
+                question: "3. 「明天就要出門去旅行了，今晚要把行李＿＿＿好。」",
+                options: [
+                    { letter: "A", text: "打開", isCorrect: false, rationale: "出門旅行應整理裝好行李，非單純打開。" },
+                    { letter: "B", text: "許多", isCorrect: false, rationale: "形容詞，無法搭配動詞補語。" },
+                    { letter: "C", text: "準備", isCorrect: true, rationale: "旅行前預先整理安排物品稱為「準備」好行李。" },
+                    { letter: "D", text: "收下", isCorrect: false, rationale: "「收下」是接受禮物或物品的意思。" }
+                ],
+                hint: "事前預先籌劃或整理安排。"
+            },
+            {
+                question: "4. 「口渴時如果不想喝水，也可以選擇喝茶或其他＿＿＿。」",
+                options: [
+                    { letter: "A", text: "水果", isCorrect: false, rationale: "水果是用吃的，非用來喝的解渴飲品。" },
+                    { letter: "B", text: "飲料", isCorrect: true, rationale: "茶、果汁、汽水等可供飲用的液體統稱為「飲料」。" },
+                    { letter: "C", text: "草莓", isCorrect: false, rationale: "草莓是水果名稱。" },
+                    { letter: "D", text: "包子", isCorrect: false, rationale: "包子是麵食點心。" }
+                ],
+                hint: "包含茶、汽水、果汁等可供飲用的液體食物。"
+            },
+            {
+                question: "5. 「這家速食店的香酥＿＿＿外皮很脆、肉質多汁，大家都非常喜歡吃。」",
+                options: [
+                    { letter: "A", text: "米血", isCorrect: false, rationale: "米血非速食店主打的香酥多汁肉類小吃。" },
+                    { letter: "B", text: "雞爪", isCorrect: false, rationale: "速食店通常不販售雞爪。" },
+                    { letter: "C", text: "炸雞", isCorrect: true, rationale: "經過油炸的外皮香酥肉質多汁美食為「炸雞」。" },
+                    { letter: "D", text: "四季豆", isCorrect: false, rationale: "四季豆為蔬菜類。" }
+                ],
+                hint: "經油炸後外皮酥脆的雞肉美食。"
+            },
+            {
+                question: "6. 「桌上放著清涼有氣泡的冰＿＿＿，吃炸雞時搭配著喝最過癮。」",
+                options: [
+                    { letter: "A", text: "紅茶", isCorrect: false, rationale: "傳統紅茶通常沒有氣泡。" },
+                    { letter: "B", text: "可樂", isCorrect: true, rationale: "「可樂」是有清涼氣泡的碳酸飲料，常用來搭配炸雞。" },
+                    { letter: "C", text: "草莓", isCorrect: false, rationale: "草莓是水果，不是氣泡飲料。" },
+                    { letter: "D", text: "珍珠奶茶", isCorrect: false, rationale: "珍珠奶茶不含氣泡。" }
+                ],
+                hint: "一種帶有甜味與豐富氣泡的黑褐色碳酸飲料。"
+            },
+            {
+                question: "7. 「今天的下午茶你想吃紅豆餅，＿＿＿來一杯水果茶？」",
+                options: [
+                    { letter: "A", text: "或是", isCorrect: true, rationale: "用「或是」提出另一種選擇方案。" },
+                    { letter: "B", text: "許多", isCorrect: false, rationale: "表示數量多，非選擇連接詞。" },
+                    { letter: "C", text: "一些", isCorrect: false, rationale: "表示少量，非選擇連接詞。" },
+                    { letter: "D", text: "不能", isCorrect: false, rationale: "語意不合。" }
+                ],
+                hint: "用於連接兩種選擇或可能性的連詞。"
+            },
+            {
+                question: "8. 「在各種水果當中，姊姊最喜歡香甜可口的＿＿＿。」",
+                options: [
+                    { letter: "A", text: "可樂", isCorrect: false, rationale: "可樂是飲料不是水果。" },
+                    { letter: "B", text: "炸雞", isCorrect: false, rationale: "炸雞是肉類小吃。" },
+                    { letter: "C", text: "草莓", isCorrect: true, rationale: "「草莓」是外表鮮紅、香甜可口的水果。" },
+                    { letter: "D", text: "汽水", isCorrect: false, rationale: "汽水是飲料。" }
+                ],
+                hint: "一種紅色、表面帶有小籽的香甜水果。"
+            },
+            {
+                question: "9. 「請問您＿＿＿幫我把這個箱子搬到桌子上呢？」",
+                options: [
+                    { letter: "A", text: "或是", isCorrect: false, rationale: "語意不符。" },
+                    { letter: "B", text: "能不能", isCorrect: true, rationale: "禮貌性詢問對方是否有能力或願意協助時，用「能不能」。" },
+                    { letter: "C", text: "還好", isCorrect: false, rationale: "表示情況尚可，非詢問請求。" },
+                    { letter: "D", text: "和", isCorrect: false, rationale: "連接詞，語意不通。" }
+                ],
+                hint: "用於向對方提出請求或詢問可能性的用語。"
+            },
+            {
+                question: "10. 「這道菜的味道有點淡，可以請你幫忙加＿＿＿鹽巴嗎？」",
+                options: [
+                    { letter: "A", text: "一些", isCorrect: true, rationale: "表示適量、少許的數量詞用「一些」。" },
+                    { letter: "B", text: "或是", isCorrect: false, rationale: "選擇連詞，不可用來修飾數量。" },
+                    { letter: "C", text: "可能", isCorrect: false, rationale: "推測詞，不符合調味語意。" },
+                    { letter: "D", text: "一此", isCorrect: false, rationale: "非正確詞語。" }
+                ],
+                hint: "表示不特定但數量少許的詞語。"
+            }
+        ];
+
+        // 第三課題庫
+        const lesson3 = [
+            {
+                question: "1. 「弟弟喜歡拿著有各種顏色的＿＿＿在圖畫紙上塗鴉。」",
+                options: [
+                    { letter: "A", text: "蠟筆", isCorrect: true, rationale: "有各種顏色且能在圖畫紙上著色塗鴉的是「蠟筆」。" },
+                    { letter: "B", text: "毛筆", isCorrect: false, rationale: "毛筆常用於寫書法，非彩色繪圖常用的蠟筆。" },
+                    { letter: "C", text: "鉛筆", isCorrect: false, rationale: "鉛筆主要是單色，用於寫字或繪製草稿。" },
+                    { letter: "D", text: "筆記", isCorrect: false, rationale: "「筆記」是記錄下來的內容，不是畫圖工具。" }
+                ],
+                hint: "一種有多種顏色、適合在紙上著色的畫畫工具。"
+            },
+            {
+                question: "2. 「姊姊很認真上華語課，常常會一邊聽課一邊做＿＿＿。」",
+                options: [
+                    { letter: "A", text: "娃娃", isCorrect: false, rationale: "上課時不會做娃娃。" },
+                    { letter: "B", text: "筆記", isCorrect: true, rationale: "認真上課時一邊聽講一邊寫下重點稱為做「筆記」。" },
+                    { letter: "C", text: "故事書", isCorrect: false, rationale: "上課要做學習記錄而非閱讀故事書。" },
+                    { letter: "D", text: "書法", isCorrect: false, rationale: "華語課上記錄重點應為做「筆記」。" }
+                ],
+                hint: "把課堂上的重點隨手記錄下來的文稿或字條。"
+            },
+            {
+                question: "3. 「今天天氣很晴朗，一大片＿＿＿的天空，沒有一朵雲。」",
+                options: [
+                    { letter: "A", text: "彩色", isCorrect: false, rationale: "天空晴朗時通常呈現藍色。" },
+                    { letter: "B", text: "白白", isCorrect: false, rationale: "沒有雲的天空主要呈現藍色。" },
+                    { letter: "C", text: "藍色", isCorrect: true, rationale: "晴朗無雲的天空呈「藍色」。" },
+                    { letter: "D", text: "灰色", isCorrect: false, rationale: "灰色通常是陰天或下雨前的天空色彩。" }
+                ],
+                hint: "晴朗天空的代表色彩。"
+            },
+            {
+                question: "4. 「出門前，爸爸提醒我要把水壺與錢包放進＿＿＿裡。」",
+                options: [
+                    { letter: "A", text: "背包", isCorrect: true, rationale: "外出時隨身攜帶水壺與錢包會裝在「背包」裡。" },
+                    { letter: "B", text: "筆記", isCorrect: false, rationale: "筆記不是用來裝物品的容器。" },
+                    { letter: "C", text: "房間", isCorrect: false, rationale: "出門要把東西帶在身上，應放在背包裡。" },
+                    { letter: "D", text: "皮包", isCorrect: false, rationale: "裝水壺通常需要較大的「背包」。" }
+                ],
+                hint: "一種背在雙肩上用來裝隨身物品的袋子。"
+            },
+            {
+                question: "5. 「這本書寫得非常精采，我很想去書店＿＿＿一本回家收藏。」",
+                options: [
+                    { letter: "A", text: "買", isCorrect: true, rationale: "想要擁有書籍帶回家，需要去書店「買」。" },
+                    { letter: "B", text: "找不到", isCorrect: false, rationale: "與文意不相符。" },
+                    { letter: "C", text: "賣", isCorrect: false, rationale: "顧客去書店是「買」書而非賣書。" },
+                    { letter: "D", text: "發現", isCorrect: false, rationale: "語意不如「買」精準。" }
+                ],
+                hint: "付錢取得商品的消費動作。"
+            },
+            {
+                question: "6. 「這家水果店的蘋果又新鮮，品質又好，價格還非常＿＿＿。」",
+                options: [
+                    { letter: "A", text: "昂貴", isCorrect: false, rationale: "價格便宜才符合物美價廉的正面稱讚。" },
+                    { letter: "B", text: "便宜", isCorrect: true, rationale: "價格「便宜」代表價格實惠不貴。" },
+                    { letter: "C", text: "感動", isCorrect: false, rationale: "感動非用來形容價格。" },
+                    { letter: "D", text: "害怕", isCorrect: false, rationale: "害怕與價格無關。" }
+                ],
+                hint: "價格不貴、非常划算。"
+            },
+            {
+                question: "7. 「這家店的衣服都很＿＿＿，讓人不知道該買哪一件回家。」",
+                options: [
+                    { letter: "A", text: "好看", isCorrect: true, rationale: "衣服樣式「好看」，才會讓人猶豫不決想買。" },
+                    { letter: "B", text: "多少", isCorrect: false, rationale: "「多少」是疑問詞，不符語意。" },
+                    { letter: "C", text: "筆記", isCorrect: false, rationale: "筆記無法用來形容衣服美觀。" },
+                    { letter: "D", text: "可能", isCorrect: false, rationale: "語意不通。" }
+                ],
+                hint: "外觀美觀、吸引人。"
+            },
+            {
+                question: "8. 「這個箱子裡＿＿＿有幾顆蘋果？」",
+                options: [
+                    { letter: "A", text: "一共", isCorrect: true, rationale: "詢問總數量時會使用「一共」。" },
+                    { letter: "B", text: "便宜", isCorrect: false, rationale: "「便宜」是形容價格，非詢問數量。" },
+                    { letter: "C", text: "多少", isCorrect: false, rationale: "已有「幾顆」，搭配「一共」最適當。" },
+                    { letter: "D", text: "不到", isCorrect: false, rationale: "與問句結構不符。" }
+                ],
+                hint: "表示加起來總採計的詞語。"
+            },
+            {
+                question: "9. 「請問這雙鞋子要＿＿＿錢？」",
+                options: [
+                    { letter: "A", text: "便宜", isCorrect: false, rationale: "詢問價格應使用「多少錢」。" },
+                    { letter: "B", text: "一點", isCorrect: false, rationale: "語意不完整。" },
+                    { letter: "C", text: "多少", isCorrect: true, rationale: "詢問物品價格時習慣問「要多少錢」。" },
+                    { letter: "D", text: "好看", isCorrect: false, rationale: "非詢問價錢的用語。" }
+                ],
+                hint: "用來詢問金額或價錢的疑問詞。"
+            },
+            {
+                question: "10. 「離公車抵達的時間只剩下＿＿＿五分鐘了，大家加快腳步。」",
+                options: [
+                    { letter: "A", text: "不到", isCorrect: true, rationale: "表示時間不足或未滿五分鐘用「不到」。" },
+                    { letter: "B", text: "一共", isCorrect: false, rationale: "與剩餘時間語意不符。" },
+                    { letter: "C", text: "便宜", isCorrect: false, rationale: "便宜與時間無關。" },
+                    { letter: "D", text: "還有", isCorrect: false, rationale: "搭配前面的「只剩下」，填「不到」更能體現緊迫感。" }
+                ],
+                hint: "未滿、不足某個數量或時間。"
+            }
+        ];
+
+        // 第二課題庫
+        const lesson2 = [
+            {
+                question: "1. 「這台電視忽然沒有畫面，不知道是＿＿＿了？」",
+                options: [
+                    { letter: "A", text: "怎麼", isCorrect: true, rationale: "電視出現故障狀況不明時，用「怎麼」來詢問原因或狀況。" },
+                    { letter: "B", text: "好像", isCorrect: false, rationale: "「好像」表示推測，在此處語意不完整。" },
+                    { letter: "C", text: "洗手", isCorrect: false, rationale: "「洗手」與電視故障完全無關。" },
+                    { letter: "D", text: "什麼", isCorrect: false, rationale: "這裡應用「怎麼了」來詢問狀況。" }
+                ],
+                hint: "用來詢問原因或發生了什麼狀況。"
+            },
+            {
+                question: "2. 「看到全家大小快樂聚在一起，奶奶感到非常＿＿＿。」",
+                options: [
+                    { letter: "A", text: "大叫", isCorrect: false, rationale: "「大叫」是情緒激動時發出聲音，不符語境。" },
+                    { letter: "B", text: "開心", isCorrect: true, rationale: "看見全家團聚，心中感到歡喜「開心」。" },
+                    { letter: "C", text: "天天", isCorrect: false, rationale: "「天天」是時間副詞，不是心理狀態。" },
+                    { letter: "D", text: "功課", isCorrect: false, rationale: "「功課」是學習任務，與心情無關。" }
+                ],
+                hint: "代表心中感到歡喜愉快的心情。"
+            },
+            {
+                question: "3. 「公車快要開走了，請大家走＿＿＿，不然會趕不上。」",
+                options: [
+                    { letter: "A", text: "一樣", isCorrect: false, rationale: "「一樣」表示相同，與速度無關。" },
+                    { letter: "B", text: "跑步", isCorrect: false, rationale: "搭配前面的「走」字，應填入「快一點」。" },
+                    { letter: "C", text: "快一點", isCorrect: true, rationale: "時間緊迫時，需要加快速度「快一點」。" },
+                    { letter: "D", text: "怎麼", isCorrect: false, rationale: "與趕公車的速度無關。" }
+                ],
+                hint: "表示加快行動速度。"
+            },
+            {
+                question: "4. 「下午茶時間，媽媽拿出香甜的＿＿＿招待客人。」",
+                options: [
+                    { letter: "A", text: "功課", isCorrect: false, rationale: "功課不能用來招待客人享用。" },
+                    { letter: "B", text: "餅乾", isCorrect: true, rationale: "「餅乾」是適合在下午茶享用的點心。" },
+                    { letter: "C", text: "洗手", isCorrect: false, rationale: "洗手是動作，不是食物。" },
+                    { letter: "D", text: "大叫", isCorrect: false, rationale: "「大叫」是發出聲音的動作。" }
+                ],
+                hint: "一種酥脆香甜的烘焙點心食品。"
+            },
+            {
+                question: "5. 「小明放學回家後的第一件事情就是坐在書桌前寫＿＿＿。」",
+                options: [
+                    { letter: "A", text: "功課", isCorrect: true, rationale: "放學回家後需要完成老師交代的「功課」。" },
+                    { letter: "B", text: "課本", isCorrect: false, rationale: "課本是用來閱讀或學習的，寫作業稱為「寫功課」。" },
+                    { letter: "C", text: "開心", isCorrect: false, rationale: "「開心」是心情，無法拿來寫。" },
+                    { letter: "D", text: "念書", isCorrect: false, rationale: "動詞搭配不適合，應為「寫功課」。" }
+                ],
+                hint: "學生在課餘時間需要完成的作業。"
+            },
+            {
+                question: "6. 「看到草叢裡突然衝出一隻小狗，妹妹嚇得忍不住驚慌＿＿＿。」",
+                options: [
+                    { letter: "A", text: "洗手", isCorrect: false, rationale: "受驚時不會去洗手。" },
+                    { letter: "B", text: "體育", isCorrect: false, rationale: "「體育」與驚嚇反應無關。" },
+                    { letter: "C", text: "大叫", isCorrect: true, rationale: "受到驚嚇時，常會大聲呼喊或「大叫」。" },
+                    { letter: "D", text: "開心", isCorrect: false, rationale: "突如其來的驚嚇不會感到開心。" }
+                ],
+                hint: "因驚恐或興奮而發出較大的喊叫聲。"
+            },
+            {
+                question: "7. 「爺爺常說活到老學到老，每天晚上都會在書房＿＿＿增進知識。」",
+                options: [
+                    { letter: "A", text: "功課", isCorrect: false, rationale: "長者主動充實知識，通常用「讀書」。" },
+                    { letter: "B", text: "下棋", isCorrect: false, rationale: "下棋是休閒活動，非直接閱讀書本。" },
+                    { letter: "C", text: "讀書", isCorrect: true, rationale: "透過「讀書」汲取新知，活到老學到老。" },
+                    { letter: "D", text: "怎麼", isCorrect: false, rationale: "語意不順。" }
+                ],
+                hint: "閱讀書籍以獲得知識與學問。"
+            },
+            {
+                question: "8. 「吃東西前一定要記得先去＿＿＿，保持手部乾淨衛生。」",
+                options: [
+                    { letter: "A", text: "洗手", isCorrect: true, rationale: "用餐前「洗手」能清潔雙手病菌，保持衛生。" },
+                    { letter: "B", text: "功課", isCorrect: false, rationale: "與衛生清潔無關。" },
+                    { letter: "C", text: "跑步", isCorrect: false, rationale: "飯前跑步與手部衛生無關。" },
+                    { letter: "D", text: "洗澡", isCorrect: false, rationale: "吃飯前主要是清潔雙手，應為「洗手」。" }
+                ],
+                hint: "用水和肥皂清潔雙手的衛生動作。"
+            },
+            {
+                question: "9. 「這兩件衣服的顏色與款式長得一模＿＿＿，真難選擇。」",
+                options: [
+                    { letter: "A", text: "怎麼", isCorrect: false, rationale: "成語為「一模一樣」。" },
+                    { letter: "B", text: "一樣", isCorrect: true, rationale: "「一模一樣」表示完全相同。" },
+                    { letter: "C", text: "大叫", isCorrect: false, rationale: "語意不通。" },
+                    { letter: "D", text: "開心", isCorrect: false, rationale: "語意不通。" }
+                ],
+                hint: "成語「一模＿＿＿」，形容完全相同。"
+            },
+            {
+                question: "10. 「忙碌工作了一整天都沒吃東西，我的肚子現在感到＿＿＿。」",
+                options: [
+                    { letter: "A", text: "很餓", isCorrect: true, rationale: "一整天沒吃東西，肚子會感到「很餓」。" },
+                    { letter: "B", text: "好飽", isCorrect: false, rationale: "沒吃東西不會覺得肚子飽。" },
+                    { letter: "C", text: "不開心", isCorrect: false, rationale: "肚子餓最直接的生理感受是「很餓」。" },
+                    { letter: "D", text: "開心", isCorrect: false, rationale: "挨餓不會感到開心。" }
+                ],
+                hint: "胃裡空空、需要補充食物的生理感覺。"
+            }
+        ];
+
+        // 第一課題庫
+        const lesson1 = [
+            {
+                question: "1. 「鐘聲響了，請大家拿出＿＿＿，準備聽老師講課。」",
+                options: [
+                    { letter: "A", text: "課本", isCorrect: true, rationale: "老師要講課時，學生需要拿出「課本」來閱讀學習。" },
+                    { letter: "B", text: "寫字", isCorrect: false, rationale: "「寫字」是動作，這裡需要填入名詞物品。" },
+                    { letter: "C", text: "下棋", isCorrect: false, rationale: "上課時不能下棋喔！" },
+                    { letter: "D", text: "放假", isCorrect: false, rationale: "鐘聲響是上課，不是放假。" }
+                ],
+                hint: "聽老師講課時，桌上要放學習用的書本。"
+            },
+            {
+                question: "2. 「請你把窗戶＿＿＿，讓外面的新鮮空氣吹進來。」",
+                options: [
+                    { letter: "A", text: "打開", isCorrect: true, rationale: "要把窗戶「打開」，空氣才能流通吹進來。" },
+                    { letter: "B", text: "上課", isCorrect: false, rationale: "「上課」與窗戶的動作無關。" },
+                    { letter: "C", text: "回來", isCorrect: false, rationale: "窗戶無法「回來」。" },
+                    { letter: "D", text: "開始", isCorrect: false, rationale: "語意不完整，應為「打開」。" }
+                ],
+                hint: "要讓空氣進來，需要將關著的窗戶拉開。"
+            },
+            {
+                question: "3. 「上課鐘聲響起了，同學們迅速回到教室準備＿＿＿。」",
+                options: [
+                    { letter: "A", text: "放假", isCorrect: false, rationale: "鐘聲響起回到教室是為了學習，不是放假。" },
+                    { letter: "B", text: "上課", isCorrect: true, rationale: "鐘聲響起、回教室，代表要開始「上課」了。" },
+                    { letter: "C", text: "遊戲", isCorrect: false, rationale: "上課時間不能玩遊戲。" },
+                    { letter: "D", text: "下棋", isCorrect: false, rationale: "上課時間不適合下棋。" }
+                ],
+                hint: "回到教室要開始聆聽老師教學。"
+            },
+            {
+                question: "4. 「弟弟坐在書桌前拿著鉛筆＿＿＿。」",
+                options: [
+                    { letter: "A", text: "寫字", isCorrect: true, rationale: "拿著鉛筆通常是用來「寫字」或畫畫。" },
+                    { letter: "B", text: "打開", isCorrect: false, rationale: "鉛筆無法執行「打開」這個動作。" },
+                    { letter: "C", text: "開始", isCorrect: false, rationale: "缺乏具體的動作說明。" },
+                    { letter: "D", text: "等一下", isCorrect: false, rationale: "與拿鉛筆的動作不符。" }
+                ],
+                hint: "鉛筆是用來在紙上筆錄或練習文字的工具。"
+            },
+            {
+                question: "5. 「爺爺和隔壁的張伯伯喜歡在公園的樹下＿＿＿，一坐就是一整天。」",
+                options: [
+                    { letter: "A", text: "練習", isCorrect: false, rationale: "語意太寬泛，缺乏具體活動。" },
+                    { letter: "B", text: "跳舞", isCorrect: false, rationale: "跳舞通常會站著移動，不會「一坐就是一整天」。" },
+                    { letter: "C", text: "下棋", isCorrect: true, rationale: "「下棋」是需要坐著進行且非常消耗時間的休閒活動。" },
+                    { letter: "D", text: "回來", isCorrect: false, rationale: "與語意不符。" }
+                ],
+                hint: "一種兩人在棋盤上思考應對的傳統休閒活動。"
+            },
+            {
+                question: "6. 「請你＿＿＿，我馬上處理好這件事情就跟你一起出發。」",
+                options: [
+                    { letter: "A", text: "等一下", isCorrect: true, rationale: "請對方稍作等待可以用「等一下」。" },
+                    { letter: "B", text: "開始", isCorrect: false, rationale: "與後續「馬上處理好」的等待語意不符。" },
+                    { letter: "C", text: "上課", isCorrect: false, rationale: "與一起出發的語意無關。" },
+                    { letter: "D", text: "打開", isCorrect: false, rationale: "語意不通。" }
+                ],
+                hint: "代表需要對方給予短暫的時間等待。"
+            },
+            {
+                question: "7. 「想要把鋼琴彈好，每天都必須認真＿＿＿才可以。」",
+                options: [
+                    { letter: "A", text: "練習", isCorrect: true, rationale: "學習樂器需要透過不斷「練習」才能熟練。" },
+                    { letter: "B", text: "看書", isCorrect: false, rationale: "彈鋼琴主要靠實際操作彈奏，而非看書。" },
+                    { letter: "C", text: "寫字", isCorrect: false, rationale: "彈琴非寫字。" },
+                    { letter: "D", text: "遊戲", isCorrect: false, rationale: "遊戲無法代替專業練習。" }
+                ],
+                hint: "重複做某件事以反覆熟練技能。"
+            },
+            {
+                question: "8. 「期待已久的暑假終於到了，我們終於可以＿＿＿，好好休息了。」",
+                options: [
+                    { letter: "A", text: "放假", isCorrect: true, rationale: "暑假到了就可以「放假」不用上學。" },
+                    { letter: "B", text: "課本", isCorrect: false, rationale: "「課本」是名詞，非休息的動作。" },
+                    { letter: "C", text: "下棋", isCorrect: false, rationale: "雖然也是休閒，但「放假」最符合暑假的語境。" },
+                    { letter: "D", text: "等一下", isCorrect: false, rationale: "語意不順。" }
+                ],
+                hint: "學校停止上課讓學生休養學習的假期。"
+            },
+            {
+                question: "9. 「表演即將＿＿＿，請大家保持安靜並專心觀看。」",
+                options: [
+                    { letter: "A", text: "回來", isCorrect: false, rationale: "表演不會「回來」。" },
+                    { letter: "B", text: "開始", isCorrect: true, rationale: "表演即將「開始」時，大家需要保持安靜準備欣賞。" },
+                    { letter: "C", text: "打開", isCorrect: false, rationale: "表演通常用「開始」，不用「打開」。" },
+                    { letter: "D", text: "結束", isCorrect: false, rationale: "若已結束就不需要特別保持安靜專心觀看了。" }
+                ],
+                hint: "代表活動要開場、發端了。"
+            },
+            {
+                question: "10. 「下課時間到了，操場上有許多小朋友正在開心玩＿＿＿。」",
+                options: [
+                    { letter: "A", text: "練習", isCorrect: false, rationale: "下課時主要是娛樂休閒。" },
+                    { letter: "B", text: "寫字", isCorrect: false, rationale: "小朋友很少在操場上寫字。" },
+                    { letter: "C", text: "遊戲", isCorrect: true, rationale: "小朋友下課時喜歡在操場上玩「遊戲」。" },
+                    { letter: "D", text: "跑步", isCorrect: false, rationale: "雖然可能跑步，但搭配「玩」字，以「玩遊戲」最為道地。" }
+                ],
+                hint: "帶有娛樂性質的團體或個人遊樂活動。"
+            }
+        ];
+
+        // 量詞題庫（每次隨機抽 10 題）
+        const measurePool = [{"question": "「有一＿＿肥皂掉在浴室的地板上。」", "options": [{"text": "塊", "isCorrect": true, "rationale": "肥皂是厚厚的一整塊，用「塊」。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}, {"text": "輛", "isCorrect": false, "rationale": "「輛」用來數車子，不適合這一句。"}], "hint": "厚厚的、一整個方形的東西"}, {"question": "「今天早餐我只吃了一＿＿吐司，現在覺得肚子有點餓。」", "options": [{"text": "片", "isCorrect": true, "rationale": "切成薄薄的吐司用「片」。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}, {"text": "支", "isCorrect": false, "rationale": "「支」用來數筆等細長的東西，不適合這一句。"}, {"text": "雙", "isCorrect": false, "rationale": "「雙」用來數成對的東西，不適合這一句。"}], "hint": "薄薄的東西"}, {"question": "「聖誕節，阿姨送我一＿＿二十四色的彩色筆。」", "options": [{"text": "盒", "isCorrect": true, "rationale": "整組裝在盒子裡的彩色筆用「盒」。"}, {"text": "顆", "isCorrect": false, "rationale": "「顆」用來數小而圓的東西，不適合這一句。"}, {"text": "朵", "isCorrect": false, "rationale": "「朵」用來數花和雲，不適合這一句。"}, {"text": "隻", "isCorrect": false, "rationale": "「隻」用來數動物，不適合這一句。"}], "hint": "裝東西的小盒子"}, {"question": "「你看天空上有好多＿＿閃亮的星星。」", "options": [{"text": "顆", "isCorrect": true, "rationale": "星星看起來小小圓圓的，用「顆」。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}, {"text": "輛", "isCorrect": false, "rationale": "「輛」用來數車子，不適合這一句。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}], "hint": "小而圓的東西"}, {"question": "「樹上有三＿＿小鳥，嘰嘰喳喳地好像在開會討論事情。」", "options": [{"text": "隻", "isCorrect": true, "rationale": "小鳥是動物，用「隻」。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}, {"text": "塊", "isCorrect": false, "rationale": "「塊」用來數成塊的東西，不適合這一句。"}, {"text": "盒", "isCorrect": false, "rationale": "「盒」用來數盒裝的東西，不適合這一句。"}], "hint": "用來數動物"}, {"question": "「學校操場裡有一＿＿很高的大樹。」", "options": [{"text": "棵", "isCorrect": true, "rationale": "樹用「棵」，是木字旁。"}, {"text": "顆", "isCorrect": false, "rationale": "「顆」用來數小而圓的東西，不適合這一句。"}, {"text": "朵", "isCorrect": false, "rationale": "「朵」用來數花和雲，不適合這一句。"}, {"text": "支", "isCorrect": false, "rationale": "「支」用來數筆等細長的東西，不適合這一句。"}], "hint": "用來數植物，注意字形"}, {"question": "「爸爸上個月買了一＿＿新的汽車。」", "options": [{"text": "輛", "isCorrect": true, "rationale": "車子用「輛」，是車字旁。"}, {"text": "兩", "isCorrect": false, "rationale": "「兩」用來數重量（注意字形），不適合這一句。"}, {"text": "隻", "isCorrect": false, "rationale": "「隻」用來數動物，不適合這一句。"}, {"text": "片", "isCorrect": false, "rationale": "「片」用來數薄薄的東西，不適合這一句。"}], "hint": "用來數車子"}, {"question": "「請給我一＿＿衛生紙，謝謝。」", "options": [{"text": "張", "isCorrect": true, "rationale": "可以攤開的衛生紙用「張」。"}, {"text": "雙", "isCorrect": false, "rationale": "「雙」用來數成對的東西，不適合這一句。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}, {"text": "片", "isCorrect": false, "rationale": "這裡習慣說「一張衛生紙」。"}], "hint": "平平的、可攤開的東西"}, {"question": "「快要下雨了，出門時記得要穿一＿＿防滑的鞋子。」", "options": [{"text": "雙", "isCorrect": true, "rationale": "鞋子左右兩隻一組，用「雙」。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}, {"text": "隻", "isCorrect": false, "rationale": "「一隻」只有一邊，出門要穿左右一雙。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}], "hint": "左右兩個一組"}, {"question": "「花園裡的玫瑰花開了，妹妹摘了一＿＿送給媽媽。」", "options": [{"text": "朵", "isCorrect": true, "rationale": "花用「朵」。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}, {"text": "顆", "isCorrect": false, "rationale": "「顆」用來數小而圓的東西，不適合這一句。"}, {"text": "隻", "isCorrect": false, "rationale": "「隻」用來數動物，不適合這一句。"}], "hint": "用來數花"}, {"question": "「弟弟下午回家，立刻吃了一＿＿餅乾。」", "options": [{"text": "包", "isCorrect": true, "rationale": "袋裝的餅乾用「包」。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}, {"text": "箱", "isCorrect": false, "rationale": "一整箱太多了，一次吃的量用「包」比較合理。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}], "hint": "用袋子裝起來"}, {"question": "「同樂會的時候，哥哥準備了一＿＿汽水要跟同學分享。」", "options": [{"text": "箱", "isCorrect": true, "rationale": "很多瓶汽水裝在紙箱裡，用「箱」。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}, {"text": "朵", "isCorrect": false, "rationale": "「朵」用來數花和雲，不適合這一句。"}, {"text": "包", "isCorrect": false, "rationale": "汽水是瓶裝的，通常整箱準備，不用「包」。"}], "hint": "裝很多東西的大紙盒"}, {"question": "「可以借我一＿＿藍色的原子筆嗎？」", "options": [{"text": "支", "isCorrect": true, "rationale": "原子筆細細長長，用「支」。"}, {"text": "朵", "isCorrect": false, "rationale": "「朵」用來數花和雲，不適合這一句。"}, {"text": "棵", "isCorrect": false, "rationale": "「棵」用來數樹和植物，不適合這一句。"}, {"text": "輛", "isCorrect": false, "rationale": "「輛」用來數車子，不適合這一句。"}], "hint": "細細長長的東西"}, {"question": "「這學期我們班新來了一＿＿同學。」", "options": [{"text": "位", "isCorrect": true, "rationale": "數人並表示禮貌，用「位」。"}, {"text": "隻", "isCorrect": false, "rationale": "「隻」用來數動物，不適合這一句。"}, {"text": "顆", "isCorrect": false, "rationale": "「顆」用來數小而圓的東西，不適合這一句。"}, {"text": "張", "isCorrect": false, "rationale": "「張」用來數紙、桌子等平面的東西，不適合這一句。"}], "hint": "最常用來數人"}];
+
+        function shuffle(list) {
+            const a = [...list];
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+
+        function drawQuestions(pool) {
+            return shuffle(pool).slice(0, 10).map((q, i) => ({
+                question: `${i + 1}. ${q.question}`,
+                hint: q.hint,
+                options: shuffle(q.options).map((o, k) => ({ ...o, letter: 'ABCD'[k] }))
+            }));
+        }
+
+        // ===== 課別清單：新增課程時，把題庫放在 questions 裡 =====
+        const lessons = [
+            { name: "第一課", questions: lesson1 },
+            { name: "第二課", questions: lesson2 },
+            { name: "第三課", questions: lesson3 },
+            { name: "第四課", questions: lesson4 },
+            { name: "第五課", questions: lesson5 },
+            { name: "第六課", questions: lesson6 },
+            { name: "量詞測驗", title: "量詞測驗", questions: measurePool, random: true }
+        ];
+        let currentLesson = null;
+        let quizData = [];
+
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let userAnswers = [];
+
+        function loadQuestion() {
+            const currentQ = quizData[currentQuestionIndex];
+            
+            // 更新進度與標題
+            document.getElementById('question-count').innerText = `第 ${currentQuestionIndex + 1} / ${quizData.length} 題`;
+            document.getElementById('progress-bar').style.width = `${((currentQuestionIndex + 1) / quizData.length) * 100}%`;
+            document.getElementById('question-text').innerHTML = currentQ.question.replace(/[_＿](?:\s*[_＿])*/g,
+                '<span aria-label="空格" style="display:inline-block;width:4em;margin:0 .15em;border-bottom:3px solid currentColor"></span>');
+            
+            // 重置提示與解析
+            document.getElementById('hint-box').classList.add('hidden');
+            document.getElementById('hint-text').innerText = currentQ.hint;
+            
+            const feedbackBox = document.getElementById('feedback-box');
+            feedbackBox.classList.add('hidden');
+
+            // 渲染選項 (手機單欄直排，平板電腦雙欄)
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+
+            const selectedOption = userAnswers[currentQuestionIndex];
+
+            currentQ.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = `opt-btn w-full text-left p-3.5 sm:p-4 rounded-xl border-2 sm:border-3 flex items-center justify-between font-bold ${
+                    selectedOption === idx 
+                    ? (opt.isCorrect ? 'bg-green-100 border-green-600 text-green-950' : 'bg-red-100 border-red-600 text-red-950')
+                    : 'bg-slate-50 border-slate-300 text-gray-800 hover:bg-blue-50 hover:border-blue-400'
+                }`;
+
+                btn.onclick = () => selectOption(idx);
+
+                btn.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center font-black text-lg sm:text-xl shrink-0 ${
+                            selectedOption === idx
+                            ? (opt.isCorrect ? 'bg-green-600 text-white' : 'bg-red-600 text-white')
+                            : 'bg-blue-200 text-blue-950'
+                        }">
+                            ${opt.letter}
+                        </span>
+                        <span class="opt-text">${opt.text}</span>
+                    </div>
+                    ${selectedOption === idx ? (opt.isCorrect ? '<span class="text-2xl text-green-700">✓</span>' : '<span class="text-2xl text-red-600">✗</span>') : ''}
+                `;
+
+                optionsContainer.appendChild(btn);
+            });
+
+            // 如果已經答過，顯示解析
+            if (selectedOption !== null) {
+                showFeedback(selectedOption);
+            }
+
+            // 更新按鈕狀態
+            document.getElementById('prev-btn').disabled = currentQuestionIndex === 0;
+            
+            if (currentQuestionIndex === quizData.length - 1) {
+                document.getElementById('next-btn').innerText = '完成測驗 →';
+            } else {
+                document.getElementById('next-btn').innerText = '下一題 →';
+            }
+        }
+
+        function selectOption(optionIndex) {
+            if (userAnswers[currentQuestionIndex] !== null) return; // 避免重複選擇
+
+            userAnswers[currentQuestionIndex] = optionIndex;
+            const currentQ = quizData[currentQuestionIndex];
+            
+            if (currentQ.options[optionIndex].isCorrect) {
+                score += 10;
+                document.getElementById('score-display').innerText = `得分：${score} 分`;
+            }
+
+            loadQuestion();
+        }
+
+        function showFeedback(optionIndex) {
+            const currentQ = quizData[currentQuestionIndex];
+            const chosen = currentQ.options[optionIndex];
+            const feedbackBox = document.getElementById('feedback-box');
+            const feedbackTitle = document.getElementById('feedback-title');
+            const feedbackText = document.getElementById('feedback-text');
+
+            feedbackBox.classList.remove('hidden');
+
+            if (chosen.isCorrect) {
+                feedbackBox.className = "rounded-xl p-3 sm:p-4 my-2 border-2 bg-green-50 border-green-400 text-green-950 shrink-0";
+                feedbackTitle.innerText = "🎉 回答正確！";
+            } else {
+                feedbackBox.className = "rounded-xl p-3 sm:p-4 my-2 border-2 bg-red-50 border-red-400 text-red-950 shrink-0";
+                feedbackTitle.innerText = "❌ 再想想看！";
+            }
+
+            feedbackText.innerText = chosen.rationale;
+        }
+
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            hintBox.classList.toggle('hidden');
+        }
+
+        function nextQuestion() {
+            if (currentQuestionIndex < quizData.length - 1) {
+                currentQuestionIndex++;
+                loadQuestion();
+            } else {
+                showResults();
+            }
+        }
+
+        function prevQuestion() {
+            if (currentQuestionIndex > 0) {
+                currentQuestionIndex--;
+                loadQuestion();
+            }
+        }
+
+        function showResults() {
+            show('result-screen');
+            document.getElementById('final-score').innerText = `${score} 分`;
+
+            const evalText = document.getElementById('final-eval');
+            if (score === 100) {
+                evalText.innerText = "太棒了！完全正確！學習成果非常優異！";
+            } else if (score >= 80) {
+                evalText.innerText = "表現很棒喔！只有錯一兩題，再接再厲！";
+            } else {
+                evalText.innerText = "可以再多練習幾次，熟悉詞語的用法喔！";
+            }
+        }
+
+        function restartQuiz() {
+            if (currentLesson.random) quizData = drawQuestions(currentLesson.questions);
+            currentQuestionIndex = 0;
+            score = 0;
+            userAnswers = new Array(quizData.length).fill(null);
+            document.getElementById('score-display').innerText = `得分：0 分`;
+            show('quiz-card');
+            loadQuestion();
+        }
+
+        function show(id) {
+            ['menu-screen', 'quiz-card', 'result-screen'].forEach(x =>
+                document.getElementById(x).classList.toggle('hidden', x !== id));
+            const inMenu = id === 'menu-screen';
+            document.getElementById('status').classList.toggle('hidden', inMenu);
+            document.getElementById('home-btn').classList.toggle('hidden', inMenu);
+            document.getElementById('progress-bar').parentElement.classList.toggle('invisible', inMenu);
+        }
+
+        function showMenu() {
+            document.getElementById('page-title').innerText = '語詞選擇測驗';
+            show('menu-screen');
+        }
+
+        function startLesson(lesson) {
+            currentLesson = lesson;
+            quizData = lesson.questions;
+            document.getElementById('page-title').innerText = lesson.title || `${lesson.name} 語詞選擇測驗`;
+            document.getElementById('result-title').innerText = `恭喜您完成了${lesson.title || lesson.name + '測驗'}！`;
+            restartQuiz();
+        }
+
+        lessons.forEach(lesson => {
+            const ready = lesson.questions.length > 0;
+            const btn = document.createElement('button');
+            btn.className = `opt-text font-bold rounded-xl border-2 p-5 ${ready
+                ? 'bg-blue-50 border-blue-500 text-blue-950 hover:bg-blue-100'
+                : 'bg-slate-100 border-slate-300 text-slate-500 cursor-not-allowed'}`;
+            btn.disabled = !ready;
+            btn.innerHTML = lesson.name + (ready ? '' : '<div class="text-sm">尚未加入</div>');
+            btn.onclick = () => startLesson(lesson);
+            document.getElementById('lesson-list').appendChild(btn);
+        });
+
+        showMenu();
+    </script>
+</body>
+</html>
